@@ -20,10 +20,29 @@ export function findOMath(obj) {
  * through dwml-ts — a port of the dwml OMML->LaTeX library — instead of the
  * lossy simplified tree. Returns '' when the node carries no convertible math.
  */
+function localName(tag) {
+  if (!tag) return ''
+  const i = tag.indexOf(':')
+  return i >= 0 ? tag.slice(i + 1) : tag
+}
+
+function firstRawOMath(node) {
+  if (!node || typeof node !== 'object') return null
+  if (localName(node.tagName) === 'oMath') return node
+  for (const child of node.children || []) {
+    if (typeof child === 'object') {
+      const found = firstRawOMath(child)
+      if (found) return found
+    }
+  }
+  return null
+}
+
 export function oMathToLatex(simplifiedNode) {
   const rawNode = simplifiedNode && simplifiedNode.__rawNode
   if (!rawNode) return ''
-  return latexFormart(ommlNodeToLatex(rawNode)).trim()
+  const math = firstRawOMath(rawNode) || rawNode
+  return latexFormart(ommlNodeToLatex(math)).trim()
 }
 
 const toArray = value => {
@@ -36,6 +55,18 @@ const toArray = value => {
  * `<m:oMath>`/`<m:oMathPara>` siblings of the text runs. Each entry carries
  * the document-order attribute so it can be merged into the run list.
  */
+function mathPayloads(container) {
+  const direct = toArray(container && container['m:oMath'])
+  if (direct.length) return direct
+  const out = []
+  for (const para of toArray(container && container['m:oMathPara'])) {
+    const inner = toArray(para['m:oMath'])
+    if (inner.length) out.push(...inner)
+    else out.push(para)
+  }
+  return out
+}
+
 export function getInlineMathRuns(pNode) {
   const runs = []
   const push = (node, order) => {
@@ -45,14 +76,10 @@ export function getInlineMathRuns(pNode) {
 
   for (const wrapper of toArray(pNode['a14:m'])) {
     const order = (wrapper && wrapper.attrs && wrapper.attrs.order) || 0
-    for (const key of ['m:oMath', 'm:oMathPara']) {
-      for (const node of toArray(wrapper[key])) push(node, order)
-    }
+    for (const node of mathPayloads(wrapper)) push(node, order)
   }
-  for (const key of ['m:oMath', 'm:oMathPara']) {
-    for (const node of toArray(pNode[key])) {
-      push(node, (node && node.attrs && node.attrs.order) || 0)
-    }
+  for (const node of mathPayloads(pNode)) {
+    push(node, (node && node.attrs && node.attrs.order) || 0)
   }
   return runs
 }
