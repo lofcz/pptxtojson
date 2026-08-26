@@ -1,3 +1,4 @@
+import { decodeXML } from 'entities'
 import { ommlNodeToLatex } from 'dwml-ts'
 
 export function findOMath(obj) {
@@ -126,9 +127,5 @@ export function mathRunHasOwnColor(styleNode) {
 }
 
 export function latexFormart(latex) {
-  return latex.replaceAll(/&lt;/g, '<')
-    .replaceAll(/&gt;/g, '>')
-    .replaceAll(/&amp;/g, '&')
-    .replaceAll(/&apos;/g, "'")
-    .replaceAll(/&quot;/g, '"')
+  return decodeXML(latex)
 }

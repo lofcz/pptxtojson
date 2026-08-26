@@ -33,6 +33,7 @@
 	},
 	"dependencies": {
 		"dwml-ts": "^0.5.1",
+		"entities": "^8.0.0",
 		"jszip": "^3.10.1",
 		"tinycolor2": "1.6.0",
 		"txml": "^6.0.0"

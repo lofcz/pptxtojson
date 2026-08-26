@@ -56,7 +56,7 @@ export async function readXmlFile(zip, filename) {
     const file = zip.file(filename)
     if (!file) return null
     const data = await file.async('string')
-    return simplifyLostLess(txml.parse(data, { keepWhitespace: true }))
+    return simplifyLostLess(txml.parse(data, { keepWhitespace: true, decodeEntities: true }))
   }
   catch {
     return null
