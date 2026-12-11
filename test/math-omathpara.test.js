@@ -63,3 +63,25 @@ test('accented text above a labelled arrow stays Unicode, not a text-mode accent
   assert.equal(runs.length, 1)
   assert.equal(runs[0].latex, '6CO_{2}+6H_{2}O\\overset{světlo,chlorofyl }{\\rightarrow }C_{6}')
 })
+
+test('alternate equations keep their position and use one representation per run', () => {
+  const text = value => `<a:r><a:t>${value}</a:t></a:r>`
+  const math = value => `<a14:m><m:oMathPara><m:oMath><m:r><m:t>${value}</m:t></m:r></m:oMath></m:oMathPara></a14:m>`
+  const alternate = value => '<mc:AlternateContent>' +
+    '<mc:Choice Requires="future a14">' + math('unsupported') + '</mc:Choice>' +
+    '<mc:Choice Requires="a14">' + math(value) + '</mc:Choice>' +
+    '<mc:Fallback>' + text('preview') + '</mc:Fallback></mc:AlternateContent>'
+  const p = parseSlideXml('<a:p>' + text('before') + alternate('x') + text('between') +
+    alternate('y') + math('z') + text('after') + '</a:p>')['a:p']
+  const runs = [...p['a:r'], ...getInlineMathRuns(p)].sort((a, b) => a.attrs.order - b.attrs.order)
+  assert.deepEqual(runs.map(run => run.latex || run['a:t']), ['before', 'x', 'between', 'y', 'z', 'after'])
+})
+
+test('unsupported paragraph alternatives preserve readable text without flattening slide alternatives', () => {
+  const xml = '<mc:AlternateContent><mc:Choice Requires="future"><future:shape/></mc:Choice>' +
+    '<mc:Fallback><a:r><a:t>plain</a:t></a:r></mc:Fallback></mc:AlternateContent>'
+  const p = parseSlideXml('<a:p>' + xml + '</a:p>')['a:p']
+  assert.equal(p['a:r']['a:t'], 'plain')
+  assert.deepEqual(getInlineMathRuns(p), [])
+  assert.ok(parseSlideXml('<p:spTree>' + xml + '</p:spTree>')['p:spTree']['mc:AlternateContent'])
+})

@@ -12,6 +12,22 @@ function isWhitespaceTextNode(node) {
   return typeof node === 'string' && node.trim() === ''
 }
 
+// Select the supported paragraph content before grouping by tag. Text and
+// inline equations then share one run order, with no duplicate fallback text.
+// Shapes and transitions resolve their own alternate representations.
+function paragraphRuns(children) {
+  if (!children.some(child => child.tagName === 'mc:AlternateContent')) return children
+
+  return children.flatMap(child => {
+    if (child.tagName !== 'mc:AlternateContent') return child
+    const alternatives = child.children || []
+    const choice = alternatives.find(node => node.tagName === 'mc:Choice' &&
+      node.attributes?.Requires?.trim() === 'a14' && node.children?.some(run => run.tagName === 'a14:m'))
+    const branch = choice || alternatives.find(node => node.tagName === 'mc:Fallback')
+    return branch?.children || []
+  })
+}
+
 export function simplifyLostLess(children, parentAttributes = {}) {
   const out = {}
   if (!children.length) return out
@@ -29,7 +45,8 @@ export function simplifyLostLess(children, parentAttributes = {}) {
 
     if (!out[child.tagName]) out[child.tagName] = []
 
-    const kids = simplifyLostLess(child.children || [], child.attributes)
+    const content = child.children || []
+    const kids = simplifyLostLess(child.tagName === 'a:p' ? paragraphRuns(content) : content, child.attributes)
     
     if (typeof kids === 'object') {
       if (!kids.attrs) kids.attrs = { order: cust_attr_order++ }
