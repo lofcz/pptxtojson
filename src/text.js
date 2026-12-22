@@ -1,7 +1,7 @@
 import { getHorizontalAlign, getParagraphSpacing, getParagraphIndent, getParagraphStyleNodes } from './paragraph'
 import { getTextByPathList, escapeHtml } from './utils'
-import { getInlineMathRuns, getMathRunStyleNode, mathRunHasOwnSize, mathRunHasOwnColor } from './math'
-import { getFillType } from './fill'
+import { getInlineMathRuns, getMathRunColorNode, getMathRunStyleNode, mathRunHasOwnSize, mathRunHasOwnColor } from './math'
+import { getFillType, getSolidFill } from './fill'
 import { getSchemeColorFromTheme } from './schemeColor'
 
 import {
@@ -63,7 +63,7 @@ export function genTextBody(textBodyNode, spNode, slideLayoutSpNode, slideMaster
 
     // Inline OMML math (<a14:m>/<m:oMath> siblings of <a:r>) — merge into the
     // run list by document order so equations keep their place in the text.
-    const mathRuns = getInlineMathRuns(pNode)
+    const mathRuns = getInlineMathRuns(pNode, fill => getSolidFill(fill, undefined, undefined, warpObj))
     if (mathRuns.length) {
       rNode = (rNode || []).concat(mathRuns)
       rNode.sort((a, b) => ((a.attrs && a.attrs.order) || 0) - ((b.attrs && b.attrs.order) || 0))
@@ -197,7 +197,8 @@ function getMathRunStyleText(mathRun, siblingRun, pNode, textBodyNode, pFontStyl
 
   const styleNode = getMathRunStyleNode(mathRun)
   const sizeNode = mathRunHasOwnSize(styleNode) || !siblingRun ? styleNode : siblingRun
-  const colorNode = mathRunHasOwnColor(styleNode) || !siblingRun ? styleNode : siblingRun
+  const ownColorNode = getMathRunColorNode(mathRun)
+  const colorNode = mathRunHasOwnColor(ownColorNode) || !siblingRun ? ownColorNode : siblingRun
 
   const fontSize = getFontSize(sizeNode, pNode, textBodyNode, slideLayoutSpNode, slideMasterSpNode, type, slideMasterTextStyles, lvl, defaultTextStyle)
   const fontColor = getFontColor(colorNode, pNode, textBodyNode, slideLayoutSpNode, slideMasterSpNode, type, slideMasterTextStyles, lvl, pFontStyle, warpObj)

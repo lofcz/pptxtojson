@@ -313,6 +313,8 @@ export interface Math {
   width: number
   height: number
   latex: string
+  /** Color of the formula, '' when it sets none. Parts of another color have it in `latex`. */
+  color: string
   picRef: string
   picBase64: string
   picBlob: string

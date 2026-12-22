@@ -13,7 +13,7 @@ import { getFontData, getFontFallback } from './font'
 import { getShadow } from './shadow'
 import { getTableBorders, getTableCellParams, getTableRowParams } from './table'
 import { RATIO_EMUs_Points } from './constants'
-import { findOMath, oMathToLatex } from './math'
+import { findOMath, readMath } from './math'
 import { getShapePath } from './shapePath'
 import { parseTransition, findTransitionNode, parseTiming } from './animation'
 import { getDiagramNodeContext, getSmartArtTextData } from './diagram'
@@ -786,7 +786,7 @@ async function processMathNode(node, warpObj, source) {
   const oMath = findOMath(choice)[0]
   if (!oMath) return null
 
-  const latex = oMathToLatex(oMath)
+  const { latex, color } = readMath(oMath, fill => getSolidFill(fill, undefined, undefined, warpObj))
 
   const blipFill = getTextByPathList(fallback, ['p:sp', 'p:spPr', 'a:blipFill'])
   const picFill = await getPicFill(source, blipFill, warpObj)
@@ -804,6 +804,7 @@ async function processMathNode(node, warpObj, source) {
     width, 
     height,
     latex,
+    color,
     picRef: picFill.ref,
     picBase64: picFill.base64,
     picBlob: picFill.blob,

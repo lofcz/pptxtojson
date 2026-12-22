@@ -1,5 +1,5 @@
-import { decodeXML } from 'entities'
 import { ommlNodeToLatex } from 'dwml-ts'
+import { simplifyLostLess } from './readXmlFile.js'
 
 export function findOMath(obj) {
   let results = []
@@ -14,13 +14,6 @@ export function findOMath(obj) {
   return results
 }
 
-/**
- * Convert a simplified oMath/oMathPara node to bare LaTeX.
- *
- * Conversion runs on the raw txml node retained by readXmlFile (`__rawNode`)
- * through dwml-ts — a port of the dwml OMML->LaTeX library — instead of the
- * lossy simplified tree. Returns '' when the node carries no convertible math.
- */
 function localName(tag) {
   if (!tag) return ''
   const i = tag.indexOf(':')
@@ -39,11 +32,97 @@ function firstRawOMath(node) {
   return null
 }
 
-export function oMathToLatex(simplifiedNode) {
+const childNamed = (node, tagName) => (node.children || []).find(child => child.tagName === tagName)
+
+/**
+ * The glyph runs (`m:r`) of a raw math node with their properties and text
+ * length. The signs of a structure (`m:ctrlPr`: bar, radical, brackets) count as
+ * one character when they have a color.
+ */
+function glyphRuns(node) {
+  if (typeof node !== 'object') return []
+  if (localName(node.tagName) === 'ctrlPr') {
+    const properties = childNamed(node, 'a:rPr')
+    return properties && childNamed(properties, 'a:solidFill') ? [{ properties, length: 1 }] : []
+  }
+  if (localName(node.tagName) !== 'r') return (node.children || []).flatMap(glyphRuns)
+  const text = childNamed(node, 'm:t')
+  return [{
+    properties: childNamed(node, 'a:rPr'),
+    length: text ? text.children.join('').trim().length : 0,
+  }]
+}
+
+/**
+ * Color a run sets for itself as `#RRGGBB`, or '' when it inherits one.
+ * `colorOf` resolves a simplified `a:solidFill` against the theme.
+ */
+function runColor(properties, colorOf) {
+  const fill = properties && childNamed(properties, 'a:solidFill')
+  if (!fill) return ''
+  return colorOf(simplifyLostLess(fill.children || [])).slice(0, 7)
+}
+
+/**
+ * The properties of the runs that have the color of the formula: what the text
+ * around it has when a run names none, otherwise what most of the formula has.
+ */
+function mainProperties(math, colorOf) {
+  const byColor = new Map()
+  for (const { properties, length } of glyphRuns(math)) {
+    const color = runColor(properties, colorOf)
+    const group = byColor.get(color) || { properties, length: 0 }
+    group.length += length
+    byColor.set(color, group)
+  }
+  if (byColor.get('')?.length) return byColor.get('').properties
+  return [...byColor.values()].reduce((main, group) => (!main || group.length > main.length ? group : main), null)?.properties
+}
+
+/**
+ * The node as dwml-ts should read it: only runs that differ from the color of
+ * the formula name one, resolved against the theme. dwml-ts would write the
+ * color of the whole formula into every part of the LaTeX.
+ */
+function withOwnColors(node, color, colorOf) {
+  if (typeof node !== 'object') return node
+  if (node.tagName !== 'a:rPr') {
+    return { ...node, children: (node.children || []).map(child => withOwnColors(child, color, colorOf)) }
+  }
+  const own = runColor(node, colorOf)
+  const children = node.children.filter(child => child.tagName !== 'a:solidFill')
+  if (own && own !== color) {
+    children.push({
+      tagName: 'a:solidFill',
+      attributes: {},
+      children: [{ tagName: 'a:srgbClr', attributes: { val: own.slice(1) }, children: [] }],
+    })
+  }
+  return { ...node, children }
+}
+
+/**
+ * Convert a simplified oMath/oMathPara node to bare LaTeX and the color of the
+ * formula ('' when it inherits one).
+ *
+ * Conversion runs on the raw txml node retained by readXmlFile (`__rawNode`)
+ * through dwml-ts — a port of the dwml OMML->LaTeX library — instead of the
+ * lossy simplified tree. The LaTeX is edited and typeset again, so it is exact:
+ * text, letter styles, spaces and colors of parts are kept. It is '' when the
+ * node carries no convertible math. `colorOf` resolves a fill, see `runColor`.
+ */
+export function readMath(simplifiedNode, colorOf) {
   const rawNode = simplifiedNode && simplifiedNode.__rawNode
-  if (!rawNode) return ''
+  if (!rawNode) return { latex: '', color: '' }
   const math = firstRawOMath(rawNode) || rawNode
-  return latexFormart(ommlNodeToLatex(math)).trim()
+  const properties = mainProperties(math, colorOf)
+  const color = runColor(properties, colorOf)
+  return {
+    // A space at the end is `\ `: trimmed as text it would leave the backslash
+    latex: ommlNodeToLatex(withOwnColors(math, color, colorOf), { exact: true }).replace(/^\s+|(?:(?<!\\)\\ |\s)+$/g, ''),
+    color,
+    properties,
+  }
 }
 
 const toArray = value => {
@@ -68,11 +147,11 @@ function mathPayloads(container) {
   return out
 }
 
-export function getInlineMathRuns(pNode) {
+export function getInlineMathRuns(pNode, colorOf) {
   const runs = []
   const push = (node, order) => {
-    const latex = oMathToLatex(node)
-    if (latex) runs.push({ type: 'math', latex, node, attrs: { order } })
+    const { latex, properties } = readMath(node, colorOf)
+    if (latex) runs.push({ type: 'math', latex, node, properties, attrs: { order } })
   }
 
   for (const wrapper of toArray(pNode['a14:m'])) {
@@ -114,6 +193,11 @@ export function getMathRunStyleNode(mathRun) {
   return rPr ? { 'a:rPr': rPr } : {}
 }
 
+/** Like `getMathRunStyleNode`, with the run that has the color of the formula. */
+export function getMathRunColorNode(mathRun) {
+  return mathRun.properties ? simplifyLostLess([mathRun.properties]) : getMathRunStyleNode(mathRun)
+}
+
 /** True when the math run's own properties pin a font size. */
 export function mathRunHasOwnSize(styleNode) {
   const rPr = styleNode && styleNode['a:rPr']
@@ -124,8 +208,4 @@ export function mathRunHasOwnSize(styleNode) {
 export function mathRunHasOwnColor(styleNode) {
   const rPr = styleNode && styleNode['a:rPr']
   return !!(rPr && (rPr['a:solidFill'] || rPr['a:gradFill'] || rPr['a:pattFill']))
-}
-
-export function latexFormart(latex) {
-  return decodeXML(latex)
 }

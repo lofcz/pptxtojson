@@ -338,6 +338,7 @@ All numeric length values in the output JSON use `pt` (point) as the unit.
 			- Formula image base64 `picBase64`
 			- Formula image blob `picBlob`
 			- LaTeX expression (only common structures are supported) `latex`
+			- Color of the formula, empty when it sets none `color`
 			- Text (exists when text and formulas are mixed) `text`
 
 		- SmartArt

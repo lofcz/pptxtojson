@@ -338,6 +338,7 @@ func()
 			- 公式图片base64 `picBase64`
 			- 公式图片blob `picBlob`
 			- LaTeX表达式（仅支持常见结构） `latex`
+			- 公式颜色（未设置时为空） `color`
 			- 文本（文本和公式混排时存在） `text`
 
 		- Smart图
